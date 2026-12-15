@@ -27,7 +27,7 @@ export const initAccountControllers = (router: Router) => {
       if (!validateEmail(email)) {
         throw new InvalidInputError('Not a valid email.');
       }
-      if (!validateString(password, 1)) {
+      if (!validateString(password, 1, 72)) {
         throw new InvalidInputError('Not a valid password.');
       }
       const isAuthorized = await accountService.login(email, password, context);
@@ -60,8 +60,10 @@ export const initAccountControllers = (router: Router) => {
       if (!validateEmail(email)) {
         throw new InvalidInputError('Not a valid email.');
       }
-      if (!validateString(password, 1)) {
-        throw new InvalidInputError('Not a valid password.');
+      if (!validateString(password, 8, 72)) {
+        throw new InvalidInputError(
+          'Password must be between 8 and 72 characters.'
+        );
       }
 
       const account = await accountService.signup(body.email, body.password);
@@ -95,8 +97,10 @@ export const initAccountControllers = (router: Router) => {
       context
     ) {
       const { password } = body;
-      if (!validateString(password, 3, 50)) {
-        throw new InvalidInputError('Not a valid password.');
+      if (!validateString(password, 8, 72)) {
+        throw new InvalidInputError(
+          'Password must be between 8 and 72 characters.'
+        );
       }
 
       const account = await accountService.updatePassword(password, context);

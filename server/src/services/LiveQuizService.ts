@@ -67,6 +67,18 @@ export class LiveQuizService {
     }
   }
 
+  async findLiveQuizByIdForAccount(
+    liveQuizId: string,
+    accountId: string,
+    args?: { includeSubmitted?: boolean }
+  ) {
+    const liveQuiz = await this.findLiveQuizById(liveQuizId, args);
+    if (!liveQuiz || (liveQuiz as any).accountId !== accountId) {
+      return undefined;
+    }
+    return liveQuiz;
+  }
+
   async findAllLiveQuizzesByAccountId(
     accountId: string,
     args?: {
@@ -147,11 +159,16 @@ export class LiveQuizService {
     return liveQuizRoundAnswers?.[0];
   }
 
-  async createLiveQuiz(quizTemplateId: string, args: { name: string }) {
+  async createLiveQuiz(
+    quizTemplateId: string,
+    args: { name: string },
+    accountId?: string
+  ) {
     const templateService = this.templateService;
 
     const quizTemplate = await templateService.findQuizById(quizTemplateId, {
       includeAll: true,
+      accountId,
     });
 
     if (!quizTemplate) {
@@ -479,9 +496,17 @@ export class LiveQuizService {
     return liveQuizTeam;
   }
 
-  async deleteLiveQuizTeam(quizTeamId: string) {
+  async deleteLiveQuizTeam(
+    quizTeamId: string,
+    liveQuizId?: string,
+    accountId?: string
+  ) {
     const liveQuizTeam = await this.findLiveQuizTeamById(quizTeamId);
-    if (!liveQuizTeam) {
+    if (
+      !liveQuizTeam ||
+      (liveQuizId && liveQuizTeam.liveQuiz?.id !== liveQuizId) ||
+      (accountId && (liveQuizTeam.liveQuiz as any)?.accountId !== accountId)
+    ) {
       logger.error(`No team exists at team id=${quizTeamId}`);
       throw new InvalidInputError('Team name already exists.');
     }

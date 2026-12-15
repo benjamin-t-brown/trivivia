@@ -21,6 +21,9 @@ export class QuizTemplate extends Model {
   @Column({ type: DataType.UUIDV4, primaryKey: true })
   id: string;
 
+  @Column(DataType.UUIDV4)
+  accountId: string;
+
   @BelongsTo(() => Account, {
     foreignKey: 'accountId',
   })

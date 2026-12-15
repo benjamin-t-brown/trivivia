@@ -60,7 +60,11 @@ export function registerRoute<T, R>(
           route,
           data.slice(0, 50) + '...'
         );
-        res.status(200).send(data);
+        if (!skipJsonStringify) {
+          res.status(200).type('application/json').send(data);
+        } else {
+          res.status(200).send(data);
+        }
       } else {
         logger.error(
           'Not Found Error (router returned undefined)',
@@ -69,11 +73,9 @@ export function registerRoute<T, R>(
           route,
           'Not found.'
         );
-        res.status(404).send(
-          JSON.stringify({
-            message: 'Not found.',
-          })
-        );
+        res.status(404).json({
+          message: 'Not found.',
+        });
       }
     } catch (e) {
       if (e instanceof InvalidInputError) {
@@ -84,11 +86,9 @@ export function registerRoute<T, R>(
           route,
           e.stack
         );
-        res.status(400).send(
-          JSON.stringify({
-            message: e.message,
-          })
-        );
+        res.status(400).json({
+          message: e.message,
+        });
       } else {
         logger.error(
           'Route Error',
@@ -98,11 +98,9 @@ export function registerRoute<T, R>(
           String(e),
           e.stack
         );
-        res.status(500).send(
-          JSON.stringify({
-            message: 'Internal server error.',
-          })
-        );
+        res.status(500).json({
+          message: 'Internal server error.',
+        });
       }
     }
   });

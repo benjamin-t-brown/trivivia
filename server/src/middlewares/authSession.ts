@@ -6,19 +6,19 @@ import env from '../env';
 import { ApiRequest } from '../types';
 
 const nonProtectedRoutes = [
-  '/api/account/login$',
-  '/api/account$',
-  '/res/(.*)',
-  '/api/live/(.*)',
-  '/$',
-  '/join',
-  '^/live/',
-  '^/static-quiz/(.*)',
-  '/api/static/(.*)',
-  '/login',
-  '/signup',
-  '^/rejoin/',
-  '^/qr/',
+  /^\/api\/account\/login$/,
+  /^\/api\/account$/,
+  /^\/res\//,
+  /^\/api\/live\//,
+  /^\/$/,
+  /^\/join$/,
+  /^\/live\//,
+  /^\/static-quiz\//,
+  /^\/api\/static\//,
+  /^\/login$/,
+  /^\/signup$/,
+  /^\/rejoin\//,
+  /^\/qr\//,
 ];
 
 export const authSession = (
@@ -29,11 +29,7 @@ export const authSession = (
   // logger.debug('auth path', req.path);
   const token = req.session.token;
 
-  if (
-    nonProtectedRoutes.find(r => {
-      return new RegExp(r).test(req.path);
-    })
-  ) {
+  if (nonProtectedRoutes.some(r => r.test(req.path))) {
     logger.debug('route is nonprotected', req.path);
     if (req.path === '/api/account' && req.method.toLowerCase() === 'get') {
       logger.debug('request to get account info');
@@ -48,22 +44,26 @@ export const authSession = (
   } else if (req.path === '/api/account/logout') {
     // do nothing
   } else if (!token) {
-    res.redirect('/');
-    res.status(403).send({
+    res.status(401).send({
       message: 'No token provided!',
     });
     return;
   }
 
-  jwt.verify(token, env.cookieSecret, (err, decoded) => {
-    if (err) {
-      console.log('not verified');
-      return res.status(401).send({
-        message: 'Unauthorized!',
-      });
-    } else {
-      req.userId = decoded.id;
-      next();
+  jwt.verify(
+    token,
+    env.jwtSecret,
+    { algorithms: ['HS256'] },
+    (err, decoded) => {
+      if (err) {
+        console.log('not verified');
+        return res.status(401).send({
+          message: 'Unauthorized!',
+        });
+      } else {
+        req.userId = (decoded as { id: string }).id;
+        next();
+      }
     }
-  });
+  );
 };

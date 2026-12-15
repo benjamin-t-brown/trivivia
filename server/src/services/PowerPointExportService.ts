@@ -1,4 +1,6 @@
 import path from 'path';
+import dns from 'dns';
+import net from 'net';
 import pptxgen from 'pptxgenjs';
 import { TemplateService } from './TemplateService';
 import { QuestionTemplateResponse, getNumRadioBoxes } from 'shared/responses';
@@ -6,6 +8,116 @@ import { QuestionTemplateResponse, getNumRadioBoxes } from 'shared/responses';
 const LOGO_PATH = path.resolve(__dirname, '../../../res/logo.png');
 const GRADIENT0_PATH = path.resolve(__dirname, '../../../res/gradient0.jpg');
 const GRADIENT1_PATH = path.resolve(__dirname, '../../../res/gradient1.jpg');
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+function isPrivateAddress(address: string): boolean {
+  if (net.isIPv4(address)) {
+    const [a, b] = address.split('.').map(Number);
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      a >= 224
+    );
+  }
+  if (net.isIPv6(address)) {
+    const lower = address.toLowerCase();
+    if (lower === '::' || lower === '::1') return true;
+    if (lower.startsWith('fc') || lower.startsWith('fd')) return true;
+    if (/^fe[89ab]/.test(lower)) return true;
+    if (lower.startsWith('::ffff:')) return true;
+    return false;
+  }
+  return true;
+}
+
+async function validateRemoteImageUrl(rawUrl: string): Promise<string> {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error('Invalid image URL');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error('Unsupported image URL protocol');
+  }
+  if (url.username || url.password) {
+    throw new Error('Credentials in image URL are not allowed');
+  }
+  const hostname = url.hostname.toLowerCase();
+  if (
+    hostname === 'localhost' ||
+    hostname.endsWith('.localhost') ||
+    hostname.endsWith('.local') ||
+    hostname.endsWith('.internal')
+  ) {
+    throw new Error('Local image hosts are not allowed');
+  }
+  if (net.isIP(hostname)) {
+    if (isPrivateAddress(hostname)) throw new Error('Private image hosts are not allowed');
+  } else {
+    const addresses = await dns.promises.lookup(hostname, {
+      all: true,
+      verbatim: true,
+    });
+    if (
+      addresses.length === 0 ||
+      addresses.some(entry => isPrivateAddress(entry.address))
+    ) {
+      throw new Error('Private image hosts are not allowed');
+    }
+  }
+  return url.toString();
+}
+
+async function fetchImageAsDataUri(rawUrl: string): Promise<string> {
+  let currentUrl = rawUrl;
+  for (let redirect = 0; redirect <= 3; redirect++) {
+    currentUrl = await validateRemoteImageUrl(currentUrl);
+    const response = await fetch(currentUrl, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) throw new Error('Invalid image redirect');
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    if (!response.ok) throw new Error(`Image fetch failed: ${response.status}`);
+    const contentType = (response.headers.get('content-type') || '')
+      .split(';')[0]
+      .trim()
+      .toLowerCase();
+    if (!/^image\/(png|jpe?g|gif|webp|bmp)$/.test(contentType)) {
+      throw new Error('Unsupported image content type');
+    }
+    const contentLength = Number(response.headers.get('content-length') || 0);
+    if (contentLength > MAX_IMAGE_BYTES) throw new Error('Image too large');
+    if (!response.body) throw new Error('Image body missing');
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_IMAGE_BYTES) {
+        await reader.cancel();
+        throw new Error('Image too large');
+      }
+      chunks.push(value);
+    }
+    const buffer = Buffer.concat(chunks.map(chunk => Buffer.from(chunk)));
+    const mime = contentType === 'image/jpg' ? 'image/jpeg' : contentType;
+    return `${mime};base64,${buffer.toString('base64')}`;
+  }
+  throw new Error('Too many image redirects');
+}
 
 const YOUTUBE_ID_REGEX =
   /(?:youtube\.com\/(?:embed\/|watch\?v=)|youtu\.be\/)([a-zA-Z0-9_-]{11})/;
@@ -41,16 +153,22 @@ function isLikelyImageUrl(url: string): boolean {
   return (
     /\.(png|jpg|jpeg|gif|webp)(\?|$)/i.test(url) ||
     lower.includes('imgur') ||
-    lower.includes('i.imgur')
+    lower.includes('i.imgur') ||
+    /^https?:\/\/(www\.)?(files\.)?pixelsaver1999\.com\/f\//i.test(url)
   );
 }
 
 export class PowerPointExportService {
   private templateService = new TemplateService();
 
-  async exportQuizToPowerPoint(quizTemplateId: string): Promise<Buffer> {
-    const quizTemplate =
-      await this.templateService.findQuizById(quizTemplateId);
+  async exportQuizToPowerPoint(
+    quizTemplateId: string,
+    accountId?: string
+  ): Promise<Buffer> {
+    const quizTemplate = await this.templateService.findQuizById(
+      quizTemplateId,
+      { accountId }
+    );
     if (!quizTemplate) {
       throw new Error('Quiz template not found');
     }
@@ -84,7 +202,10 @@ export class PowerPointExportService {
 
     for (let i = 0; i < roundOrder.length; i++) {
       const roundId = roundOrder[i];
-      const roundTemplate = await this.templateService.findRoundById(roundId);
+      const roundTemplate = await this.templateService.findRoundById(
+        roundId,
+        accountId
+      );
       if (!roundTemplate) {
         throw new Error(`Round not found: ${roundId}`);
       }
@@ -120,7 +241,7 @@ export class PowerPointExportService {
         if (!question) continue;
 
         const questionResponse = question.getResponseJson();
-        this.addQuestionSlide(
+        await this.addQuestionSlide(
           pptx,
           j + 1,
           questionResponse,
@@ -169,7 +290,7 @@ export class PowerPointExportService {
         const answerText = getAnswerDisplayText(questionResponse);
 
         // Step 1: Question only (click to advance)
-        this.addQuestionSlide(
+        await this.addQuestionSlide(
           pptx,
           j + 1,
           questionResponse,
@@ -178,7 +299,7 @@ export class PowerPointExportService {
         );
 
         // Step 2: Question + Answer in bottom middle
-        this.addQuestionWithAnswerSlide(
+        await this.addQuestionWithAnswerSlide(
           pptx,
           j + 1,
           questionResponse,
@@ -232,13 +353,13 @@ export class PowerPointExportService {
     return buffer;
   }
 
-  private addQuestionSlide(
+  private async addQuestionSlide(
     pptx: pptxgen,
     questionNumber: number,
     question: QuestionTemplateResponse,
     roundNumber: number,
     roundTitle: string
-  ): void {
+  ): Promise<void> {
     const slide = pptx.addSlide();
     slide.background = { path: GRADIENT0_PATH };
 
@@ -271,8 +392,9 @@ export class PowerPointExportService {
       yOffset += 4;
     } else if (imageLink && isLikelyImageUrl(imageLink)) {
       try {
+        const data = await fetchImageAsDataUri(imageLink);
         slide.addImage({
-          path: imageLink,
+          data,
           x: 1,
           y: yOffset,
           w: 6,
@@ -324,14 +446,14 @@ export class PowerPointExportService {
     this.addLogoToSlide(slide);
   }
 
-  private addQuestionWithAnswerSlide(
+  private async addQuestionWithAnswerSlide(
     pptx: pptxgen,
     questionNumber: number,
     question: QuestionTemplateResponse,
     answerText: string,
     roundNumber: number,
     roundTitle: string
-  ): void {
+  ): Promise<void> {
     const slide = pptx.addSlide();
     slide.background = { path: GRADIENT0_PATH };
 
@@ -364,8 +486,9 @@ export class PowerPointExportService {
       yOffset += 4;
     } else if (imageLink && isLikelyImageUrl(imageLink)) {
       try {
+        const data = await fetchImageAsDataUri(imageLink);
         slide.addImage({
-          path: imageLink,
+          data,
           x: 1,
           y: yOffset,
           w: 6,

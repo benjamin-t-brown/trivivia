@@ -62,7 +62,7 @@ describe('authSession', () => {
     expect(next).toHaveBeenCalled();
   });
 
-  it('returns 403 when protected route has no token', () => {
+  it('returns 401 when protected route has no token', () => {
     const req = createMockReq({
       path: '/api/template/quiz/123',
       session: {},
@@ -72,10 +72,11 @@ describe('authSession', () => {
 
     authSession(req as any, res, next);
 
-    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.status).toHaveBeenCalledWith(401);
     expect(res.send).toHaveBeenCalledWith(
       expect.objectContaining({ message: 'No token provided!' })
     );
+    expect(res.redirect).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
 
@@ -88,7 +89,7 @@ describe('authSession', () => {
     const next = createMockNext();
 
     (jwt.verify as ReturnType<typeof vi.fn>).mockImplementation(
-      (token, secret, cb) => cb(new Error('invalid'), null)
+      (token, secret, options, cb) => cb(new Error('invalid'), null)
     );
 
     authSession(req as any, res, next);
@@ -109,7 +110,7 @@ describe('authSession', () => {
     const next = createMockNext();
 
     (jwt.verify as ReturnType<typeof vi.fn>).mockImplementation(
-      (token, secret, cb) => cb(null, { id: 'user-123' })
+      (token, secret, options, cb) => cb(null, { id: 'user-123' })
     );
 
     authSession(req as any, res, next);
@@ -117,5 +118,11 @@ describe('authSession', () => {
     expect(req.userId).toBe('user-123');
     expect(next).toHaveBeenCalled();
     expect(res.status).not.toHaveBeenCalled();
+    expect(jwt.verify).toHaveBeenCalledWith(
+      'valid-token',
+      expect.any(String),
+      { algorithms: ['HS256'] },
+      expect.any(Function)
+    );
   });
 });
