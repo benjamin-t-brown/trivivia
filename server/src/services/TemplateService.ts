@@ -64,14 +64,17 @@ export class TemplateService {
     // );
   }
 
-  async findAllRoundTemplatesByQuizTemplateId(quizTemplateId: string) {
+  async findAllRoundTemplatesByQuizTemplateId(
+    quizTemplateId: string,
+    accountId?: string
+  ) {
     const quizTemplate = await QuizTemplate.findByPk(quizTemplateId, {
       include: [RoundTemplate],
     });
 
     const ret: RoundTemplate[] = [];
 
-    if (!quizTemplate) {
+    if (!quizTemplate || (accountId && quizTemplate.accountId !== accountId)) {
       return undefined;
     }
 
@@ -122,14 +125,20 @@ export class TemplateService {
     });
   }
 
-  async findAllQuestionTemplatesByRoundTemplateId(roundTemplateId: string) {
+  async findAllQuestionTemplatesByRoundTemplateId(
+    roundTemplateId: string,
+    accountId?: string
+  ) {
     const roundTemplate = await RoundTemplate.findByPk(roundTemplateId, {
-      include: [QuestionTemplate],
+      include: [QuestionTemplate, QuizTemplate],
     });
 
     const ret: QuestionTemplate[] = [];
 
-    if (!roundTemplate) {
+    if (
+      !roundTemplate ||
+      (accountId && roundTemplate.quizTemplate?.accountId !== accountId)
+    ) {
       return undefined;
     }
 
@@ -151,7 +160,8 @@ export class TemplateService {
   async findQuizById(
     quizId: string,
     args?: {
-      includeAll: boolean;
+      includeAll?: boolean;
+      accountId?: string;
     }
   ) {
     const includes = [
@@ -161,9 +171,13 @@ export class TemplateService {
     if (args?.includeAll) {
       includes[0].include.push(QuestionTemplate);
     }
-    return QuizTemplate.findByPk(quizId, {
+    const quiz = await QuizTemplate.findByPk(quizId, {
       include: includes,
     });
+    if (!quiz || (args?.accountId && quiz.accountId !== args.accountId)) {
+      return undefined;
+    }
+    return quiz;
   }
 
   async findRoundsByQuizId(quizId: string) {
@@ -173,22 +187,42 @@ export class TemplateService {
     return quiz?.rounds ?? [];
   }
 
-  async findRoundById(roundId: string) {
-    return RoundTemplate.findByPk(roundId, {
+  async findRoundById(roundId: string, accountId?: string) {
+    const roundTemplate = await RoundTemplate.findByPk(roundId, {
       include: [QuestionTemplate, QuizTemplate],
     });
+    if (
+      !roundTemplate ||
+      (accountId && roundTemplate.quizTemplate?.accountId !== accountId)
+    ) {
+      return undefined;
+    }
+    return roundTemplate;
   }
 
-  async findQuestionsByRoundId(roundId: string) {
+  async findQuestionsByRoundId(roundId: string, accountId?: string) {
     const round = await RoundTemplate.findByPk(roundId, {
-      include: [QuestionTemplate],
+      include: [QuestionTemplate, QuizTemplate],
     });
+    if (!round || (accountId && round.quizTemplate?.accountId !== accountId)) {
+      return [];
+    }
 
-    return round?.questions ?? [];
+    return round.questions ?? [];
   }
 
-  async findQuestionById(questionId: string) {
-    return QuestionTemplate.findByPk(questionId, { include: [RoundTemplate] });
+  async findQuestionById(questionId: string, accountId?: string) {
+    const questionTemplate = await QuestionTemplate.findByPk(questionId, {
+      include: [{ model: RoundTemplate, include: [QuizTemplate] }],
+    });
+    if (
+      !questionTemplate ||
+      (accountId &&
+        questionTemplate.roundTemplate?.quizTemplate?.accountId !== accountId)
+    ) {
+      return undefined;
+    }
+    return questionTemplate;
   }
 
   async createQuizTemplate(
@@ -213,8 +247,11 @@ export class TemplateService {
     name: string;
     allowStaticRender: boolean;
     notes?: string;
+    accountId?: string;
   }) {
-    const quizTemplate = await this.findQuizById(params.id);
+    const quizTemplate = await this.findQuizById(params.id, {
+      accountId: params.accountId,
+    });
 
     if (!quizTemplate) {
       return;
@@ -227,8 +264,10 @@ export class TemplateService {
     return quizTemplate.save();
   }
 
-  async deleteQuizTemplate(params: { id: string }) {
-    const quizTemplate = await this.findQuizById(params.id);
+  async deleteQuizTemplate(params: { id: string; accountId?: string }) {
+    const quizTemplate = await this.findQuizById(params.id, {
+      accountId: params.accountId,
+    });
 
     if (!quizTemplate) {
       return;
@@ -238,8 +277,14 @@ export class TemplateService {
     return quizTemplate;
   }
 
-  async reorderRoundsInQuiz(params: { id: string; newOrder: string[] }) {
-    const quizTemplate = await this.findQuizById(params.id);
+  async reorderRoundsInQuiz(params: {
+    id: string;
+    newOrder: string[];
+    accountId?: string;
+  }) {
+    const quizTemplate = await this.findQuizById(params.id, {
+      accountId: params.accountId,
+    });
 
     if (!quizTemplate) {
       return;
@@ -272,10 +317,13 @@ export class TemplateService {
     description?: string;
     notes?: string;
     jokerDisabled?: boolean;
+    accountId?: string;
   }) {
     logger.info('create round', params);
 
-    const quizTemplate = await this.findQuizById(params.quizTemplateId);
+    const quizTemplate = await this.findQuizById(params.quizTemplateId, {
+      accountId: params.accountId,
+    });
     if (!quizTemplate) {
       logger.error(
         'No quiz found to create round template!',
@@ -309,8 +357,12 @@ export class TemplateService {
     description?: string;
     notes?: string;
     jokerDisabled?: boolean;
+    accountId?: string;
   }) {
-    const roundTemplate = await this.findRoundById(params.roundTemplateId);
+    const roundTemplate = await this.findRoundById(
+      params.roundTemplateId,
+      params.accountId
+    );
     if (!roundTemplate) {
       return;
     }
@@ -324,14 +376,19 @@ export class TemplateService {
     return roundTemplate.save();
   }
 
-  async deleteRoundTemplate(params: { roundId: string }) {
-    const roundTemplate = await this.findRoundById(params.roundId);
+  async deleteRoundTemplate(params: { roundId: string; accountId?: string }) {
+    const roundTemplate = await this.findRoundById(
+      params.roundId,
+      params.accountId
+    );
 
     if (!roundTemplate) {
       return;
     }
 
-    const quizTemplate = await this.findQuizById(roundTemplate.quizTemplate.id);
+    const quizTemplate = await this.findQuizById(roundTemplate.quizTemplate.id, {
+      accountId: params.accountId,
+    });
     if (quizTemplate) {
       const roundOrder: string[] = JSON.parse(quizTemplate.roundOrder);
       const ind = roundOrder.findIndex(id => id === params.roundId);
@@ -346,8 +403,12 @@ export class TemplateService {
     return roundTemplate;
   }
 
-  async reorderQuestionsInRound(params: { id: string; newOrder: string[] }) {
-    const roundTemplate = await this.findRoundById(params.id);
+  async reorderQuestionsInRound(params: {
+    id: string;
+    newOrder: string[];
+    accountId?: string;
+  }) {
+    const roundTemplate = await this.findRoundById(params.id, params.accountId);
 
     if (!roundTemplate) {
       return;
@@ -382,8 +443,12 @@ export class TemplateService {
     isBonus?: boolean;
     notes?: string;
     imageLink?: string;
+    accountId?: string;
   }) {
-    const roundTemplate = await this.findRoundById(params.roundTemplateId);
+    const roundTemplate = await this.findRoundById(
+      params.roundTemplateId,
+      params.accountId
+    );
     if (!roundTemplate) {
       return;
     }
@@ -418,9 +483,11 @@ export class TemplateService {
     isBonus?: boolean;
     notes?: string;
     imageLink?: string;
+    accountId?: string;
   }) {
     const questionTemplate = await this.findQuestionById(
-      params.questionTemplateId
+      params.questionTemplateId,
+      params.accountId
     );
     if (!questionTemplate) {
       return;
@@ -439,9 +506,13 @@ export class TemplateService {
     return questionTemplate.save();
   }
 
-  async deleteQuestionTemplate(params: { questionTemplateId: string }) {
+  async deleteQuestionTemplate(params: {
+    questionTemplateId: string;
+    accountId?: string;
+  }) {
     const questionTemplate = await this.findQuestionById(
-      params.questionTemplateId
+      params.questionTemplateId,
+      params.accountId
     );
 
     if (!questionTemplate) {
@@ -468,9 +539,13 @@ export class TemplateService {
     return questionTemplate;
   }
 
-  async duplicateQuestionTemplate(params: { questionTemplateId: string }) {
+  async duplicateQuestionTemplate(params: {
+    questionTemplateId: string;
+    accountId?: string;
+  }) {
     const questionTemplate = await this.findQuestionById(
-      params.questionTemplateId
+      params.questionTemplateId,
+      params.accountId
     );
 
     if (!questionTemplate) {
@@ -490,6 +565,7 @@ export class TemplateService {
       isBonus: questionTemplate.isBonus,
       notes: questionTemplate.notes,
       imageLink: questionTemplate.imageLink,
+      accountId: params.accountId,
     });
 
     return duplicatedQuestionTemplate;
@@ -498,8 +574,11 @@ export class TemplateService {
   async exportQuizTemplate(params: {
     quizTemplateId: string;
     format: 'json' | 'html';
+    accountId?: string;
   }) {
-    const quizTemplate = await this.findQuizById(params.quizTemplateId);
+    const quizTemplate = await this.findQuizById(params.quizTemplateId, {
+      accountId: params.accountId,
+    });
 
     if (!quizTemplate) {
       return;
@@ -622,7 +701,10 @@ export class TemplateService {
       const roundOrder = JSON.parse(quizTemplate.roundOrder);
       for (let i = 0; i < roundOrder.length; i++) {
         const roundId = roundOrder[i];
-        const roundTemplate = await this.findRoundById(roundId);
+        const roundTemplate = await this.findRoundById(
+          roundId,
+          params.accountId
+        );
 
         if (!roundTemplate) {
           throw new Error(`Round not found roundId='${roundId}'`);
@@ -642,7 +724,10 @@ export class TemplateService {
       quizJson.rounds = [];
 
       for (const roundId of JSON.parse(quizTemplate.roundOrder)) {
-        const roundTemplate = await this.findRoundById(roundId);
+        const roundTemplate = await this.findRoundById(
+          roundId,
+          params.accountId
+        );
         const json = roundTemplate?.getResponseJson();
         if (json) {
           delete (json as any).quizTemplate;

@@ -6,6 +6,7 @@ import { initDb } from './db';
 import { configureApp } from './app';
 import { setupIo } from './middlewares/ioSessionMemory';
 import { seedIntegration } from './seedIntegration';
+import env from './env';
 
 const port = 3006;
 
@@ -20,7 +21,7 @@ const main = async () => {
   const server = http.createServer(app);
   const io = new Server(server, {
     cors: {
-      origin: '*',
+      origin: env.corsOrigins,
       methods: ['GET'],
     },
   });

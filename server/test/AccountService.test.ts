@@ -93,21 +93,23 @@ describe('AccountService', () => {
     expect(context.session.token).toBeUndefined();
   });
 
-  it('throws InvalidInputError when login with non-existent email', async () => {
+  it('returns false when login with non-existent email', async () => {
     const accountService = new AccountService();
     accountService.findByEmail = vi.fn().mockResolvedValue([]);
     const context = {
       userId: '',
       ioSessions: [],
-      session: { token: undefined },
+      session: { token: 'old-token' },
     };
 
-    await expect(
-      accountService.login('nonexistent@test.com', 'password', context)
-    ).rejects.toThrow(InvalidInputError);
-    await expect(
-      accountService.login('nonexistent@test.com', 'password', context)
-    ).rejects.toThrow('Invalid login credentials.');
+    const result = await accountService.login(
+      'nonexistent@test.com',
+      'password',
+      context
+    );
+
+    expect(result).toBe(false);
+    expect(context.session.token).toBeUndefined();
   });
 
   it('can signup a new account', async () => {

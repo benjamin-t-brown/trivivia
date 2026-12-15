@@ -35,9 +35,12 @@ export const initTemplateControllers = (router: Router) => {
   registerGet(
     router,
     '/api/template/all/round/:id',
-    async function getRoundTemplateList(params) {
+    async function getRoundTemplateList(params, _, context) {
       const roundTemplates =
-        await templateService.findAllRoundTemplatesByQuizTemplateId(params.id);
+        await templateService.findAllRoundTemplatesByQuizTemplateId(
+          params.id,
+          context.userId
+        );
       return roundTemplates?.map(t => t.getResponseJson());
     }
   );
@@ -45,10 +48,11 @@ export const initTemplateControllers = (router: Router) => {
   registerGet(
     router,
     '/api/template/all/question/:id',
-    async function getQuestionTemplateList(params) {
+    async function getQuestionTemplateList(params, _, context) {
       const questionTemplates =
         await templateService.findAllQuestionTemplatesByRoundTemplateId(
-          params.id
+          params.id,
+          context.userId
         );
       return questionTemplates?.map(t => t.getResponseJson());
     }
@@ -84,8 +88,10 @@ export const initTemplateControllers = (router: Router) => {
   registerGet(
     router,
     '/api/template/quiz/:id',
-    async function getQuizTemplate(params) {
-      const quizTemplate = await templateService.findQuizById(params.id);
+    async function getQuizTemplate(params, _, context) {
+      const quizTemplate = await templateService.findQuizById(params.id, {
+        accountId: context.userId,
+      });
       return quizTemplate?.getResponseJson();
     }
   );
@@ -93,7 +99,11 @@ export const initTemplateControllers = (router: Router) => {
   registerPut(
     router,
     '/api/template/quiz/:id',
-    async function updateQuizTemplate(params, body: QuizTemplateRequest) {
+    async function updateQuizTemplate(
+      params,
+      body: QuizTemplateRequest,
+      context
+    ) {
       const { name, notes, allowStaticRender } = body;
       if (!validateString(name)) {
         throw new InvalidInputError('Not a valid name.');
@@ -107,6 +117,7 @@ export const initTemplateControllers = (router: Router) => {
         name,
         notes,
         allowStaticRender: Boolean(allowStaticRender),
+        accountId: context.userId,
       });
       if (!quizTemplate) {
         return;
@@ -121,13 +132,15 @@ export const initTemplateControllers = (router: Router) => {
     '/api/template/quiz/:id/reorder',
     async function updateQuizTemplateRoundOrder(
       params,
-      body: { roundOrder: string[] }
+      body: { roundOrder: string[] },
+      context
     ) {
       const { roundOrder } = body;
 
       const quizTemplate = await templateService.reorderRoundsInQuiz({
         id: params.id,
         newOrder: roundOrder,
+        accountId: context.userId,
       });
       if (!quizTemplate) {
         return;
@@ -140,9 +153,10 @@ export const initTemplateControllers = (router: Router) => {
   registerDelete(
     router,
     '/api/template/quiz/:id',
-    async function deleteQuizTemplate(params) {
+    async function deleteQuizTemplate(params, _, context) {
       const quizTemplate = await templateService.deleteQuizTemplate({
         id: params.id,
+        accountId: context.userId,
       });
 
       if (!quizTemplate) {
@@ -156,7 +170,7 @@ export const initTemplateControllers = (router: Router) => {
   registerPost(
     router,
     '/api/template/round',
-    async function createRoundTemplate(_, body: RoundTemplateRequest) {
+    async function createRoundTemplate(_, body: RoundTemplateRequest, context) {
       const { title, description, quizTemplateId, notes, jokerDisabled } = body;
       if (!validateString(quizTemplateId)) {
         throw new InvalidInputError('Not a valid quizTemplateId.');
@@ -177,6 +191,7 @@ export const initTemplateControllers = (router: Router) => {
         description,
         notes,
         jokerDisabled,
+        accountId: context.userId,
       });
       if (!roundTemplate) {
         return;
@@ -203,8 +218,11 @@ export const initTemplateControllers = (router: Router) => {
   registerGet(
     router,
     '/api/template/round/:id',
-    async function getRoundTemplate(params) {
-      const roundTemplate = await templateService.findRoundById(params.id);
+    async function getRoundTemplate(params, _, context) {
+      const roundTemplate = await templateService.findRoundById(
+        params.id,
+        context.userId
+      );
       return roundTemplate?.getResponseJson();
     }
   );
@@ -219,7 +237,8 @@ export const initTemplateControllers = (router: Router) => {
         description: string;
         notes?: string;
         jokerDisabled?: boolean;
-      }
+      },
+      context
     ) {
       const { title, description, notes, jokerDisabled } = body;
       if (!validateString(title)) {
@@ -238,6 +257,7 @@ export const initTemplateControllers = (router: Router) => {
         description,
         notes,
         jokerDisabled,
+        accountId: context.userId,
       });
       if (!roundTemplate) {
         return;
@@ -252,13 +272,15 @@ export const initTemplateControllers = (router: Router) => {
     '/api/template/round/:id/reorder',
     async function updateRoundTemplateQuizOrder(
       params,
-      body: { questionOrder: string[] }
+      body: { questionOrder: string[] },
+      context
     ) {
       const { questionOrder } = body;
 
       const roundTemplate = await templateService.reorderQuestionsInRound({
         id: params.id,
         newOrder: questionOrder,
+        accountId: context.userId,
       });
       if (!roundTemplate) {
         return;
@@ -271,9 +293,10 @@ export const initTemplateControllers = (router: Router) => {
   registerDelete(
     router,
     '/api/template/round/:roundId',
-    async function deleteRoundTemplate(params) {
+    async function deleteRoundTemplate(params, _, context) {
       const roundTemplate = await templateService.deleteRoundTemplate({
         roundId: params.roundId,
+        accountId: context.userId,
       });
 
       if (!roundTemplate) {
@@ -287,7 +310,11 @@ export const initTemplateControllers = (router: Router) => {
   registerPost(
     router,
     '/api/template/question',
-    async function createQuestionTemplate(_, body: QuestionTemplateRequest) {
+    async function createQuestionTemplate(
+      _,
+      body: QuestionTemplateRequest,
+      context
+    ) {
       const {
         roundTemplateId,
         text,
@@ -326,6 +353,7 @@ export const initTemplateControllers = (router: Router) => {
         notes,
         isBonus,
         imageLink,
+        accountId: context.userId,
       });
       if (!questionTemplate) {
         return;
@@ -338,9 +366,10 @@ export const initTemplateControllers = (router: Router) => {
   registerGet(
     router,
     '/api/template/question/:id',
-    async function getQuestionTemplate(params) {
+    async function getQuestionTemplate(params, _, context) {
       const questionTemplate = await templateService.findQuestionById(
-        params.id
+        params.id,
+        context.userId
       );
       return questionTemplate?.getResponseJson();
     }
@@ -351,7 +380,8 @@ export const initTemplateControllers = (router: Router) => {
     '/api/template/question/:questionId',
     async function updateQuestionTemplate(
       params,
-      body: QuestionTemplateRequest
+      body: QuestionTemplateRequest,
+      context
     ) {
       const {
         text,
@@ -387,6 +417,7 @@ export const initTemplateControllers = (router: Router) => {
         orderMatters,
         isBonus,
         notes,
+        accountId: context.userId,
       });
       if (!questionTemplate) {
         return;
@@ -399,9 +430,10 @@ export const initTemplateControllers = (router: Router) => {
   registerDelete(
     router,
     '/api/template/question/:id',
-    async function deleteRoundTemplate(params) {
+    async function deleteRoundTemplate(params, _, context) {
       const questionTemplate = await templateService.deleteQuestionTemplate({
         questionTemplateId: params.id,
+        accountId: context.userId,
       });
 
       if (!questionTemplate) {
@@ -415,11 +447,16 @@ export const initTemplateControllers = (router: Router) => {
   registerPost(
     router,
     '/api/template/question/:questionTemplateId/duplicate',
-    async function duplicateQuestionTemplateController(params: {
-      questionTemplateId: string;
-    }) {
+    async function duplicateQuestionTemplateController(
+      params: {
+        questionTemplateId: string;
+      },
+      _,
+      context
+    ) {
       const questionTemplate = await templateService.duplicateQuestionTemplate({
         questionTemplateId: params.questionTemplateId,
+        accountId: context.userId,
       });
 
       return questionTemplate?.getResponseJson();
@@ -432,9 +469,15 @@ export const initTemplateControllers = (router: Router) => {
     async (req, res) => {
       try {
         const { quizTemplateId } = req.params;
+        const accountId = (req as any).userId;
         const pptxService = new PowerPointExportService();
-        const buffer = await pptxService.exportQuizToPowerPoint(quizTemplateId);
-        const quizTemplate = await templateService.findQuizById(quizTemplateId);
+        const buffer = await pptxService.exportQuizToPowerPoint(
+          quizTemplateId,
+          accountId
+        );
+        const quizTemplate = await templateService.findQuizById(quizTemplateId, {
+          accountId,
+        });
         const safeName = (quizTemplate?.name || 'quiz')
           .replace(/[^a-zA-Z0-9-_]/g, '-')
           .toLowerCase();
@@ -462,6 +505,7 @@ export const initTemplateControllers = (router: Router) => {
       const str = await templateService.exportQuizTemplate({
         quizTemplateId: params.quizTemplateId,
         format,
+        accountId: context.userId,
       });
 
       if (context.res) {
@@ -491,7 +535,8 @@ export const initTemplateControllers = (router: Router) => {
     '/api/template/export/round/:roundTemplateId',
     async function exportRoundTemplate(params, _, context) {
       const roundTemplate = await templateService.findRoundById(
-        params.roundTemplateId
+        params.roundTemplateId,
+        context.userId
       );
       const json = roundTemplate?.getResponseJson();
       if (json) {

@@ -6,6 +6,12 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import env from '../env';
 
+const PASSWORD_HASH_ROUNDS = 12;
+const DUMMY_HASH = bcrypt.hashSync(
+  'invalid-password-placeholder',
+  PASSWORD_HASH_ROUNDS
+);
+
 export class AccountService {
   async findById(userId: string) {
     return Account.findByPk(userId);
@@ -23,7 +29,10 @@ export class AccountService {
     const result = await this.findByEmail(email);
 
     if (result.length === 0) {
-      throw new InvalidInputError('Invalid login credentials.');
+      // Match bcrypt work for missing users to reduce email enumeration timing.
+      bcrypt.compareSync(password, DUMMY_HASH);
+      context.session.token = undefined;
+      return false;
     }
 
     const account = result[0];
@@ -33,8 +42,9 @@ export class AccountService {
     );
 
     if (passwordIsValid) {
-      const token = jwt.sign({ id: account.id }, env.cookieSecret, {
+      const token = jwt.sign({ id: account.id }, env.jwtSecret, {
         expiresIn: 86400, // 24 hours
+        algorithm: 'HS256',
       });
       context.session.token = token;
     } else {
@@ -45,7 +55,7 @@ export class AccountService {
   }
 
   private hashPassword(password: string) {
-    return bcrypt.hashSync(password, 8);
+    return bcrypt.hashSync(password, PASSWORD_HASH_ROUNDS);
   }
 
   async signup(email: string, password: string) {

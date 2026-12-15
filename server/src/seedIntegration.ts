@@ -44,6 +44,7 @@ export async function seedIntegration() {
     quizTemplateId: quizTemplate.id,
     title: 'Round 1',
     description: 'Integration test round',
+    accountId: account.id,
   });
 
   if (!roundTemplate) {
@@ -55,6 +56,7 @@ export async function seedIntegration() {
     text: 'What is 2 + 2?',
     answers: JSON.stringify({ answer1: '4' }),
     answerType: AnswerBoxType.INPUT1,
+    accountId: account.id,
   });
 
   await templateService.createQuestionTemplate({
@@ -62,6 +64,7 @@ export async function seedIntegration() {
     text: 'Name the capital of France.',
     answers: JSON.stringify({ answer1: 'Paris' }),
     answerType: AnswerBoxType.INPUT1,
+    accountId: account.id,
   });
 
   logger.info('Integration seed: created quiz template with questions');

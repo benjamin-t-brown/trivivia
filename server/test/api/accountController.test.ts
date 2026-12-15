@@ -41,8 +41,8 @@ describe('accountController API', () => {
         .post('/api/account/login')
         .send({ email: 'nonexistent@example.com', password: 'password' });
 
-      expect(res.status).toBe(400);
-      expect(parseBody(res).message).toContain('Invalid login');
+      expect(res.status).toBe(200);
+      expect(parseBody(res).isAuthorized).toBe(false);
     });
 
     it('returns isAuthorized true and sets session for valid login', async () => {
@@ -70,12 +70,16 @@ describe('accountController API', () => {
       expect(res.status).toBe(400);
     });
 
-    it('returns 400 for empty password', async () => {
+    it('returns 400 for empty or short password', async () => {
       const res = await request(app)
         .post('/api/account')
         .send({ email: 'user@example.com', password: '' });
-
       expect(res.status).toBe(400);
+
+      const short = await request(app)
+        .post('/api/account')
+        .send({ email: 'user@example.com', password: 'short' });
+      expect(short.status).toBe(400);
     });
 
     it('creates account successfully', async () => {
@@ -95,11 +99,13 @@ describe('accountController API', () => {
 
     it('returns 400 for duplicate email', async () => {
       const email = `duplicate-${Date.now()}@example.com`;
-      await request(app).post('/api/account').send({ email, password: 'pass' });
+      await request(app)
+        .post('/api/account')
+        .send({ email, password: 'password123' });
 
       const res = await request(app)
         .post('/api/account')
-        .send({ email, password: 'pass' });
+        .send({ email, password: 'password123' });
 
       expect(res.status).toBe(400);
       expect(parseBody(res).message).toContain('already exists');
@@ -169,7 +175,7 @@ describe('accountController API', () => {
         .send({ password: 'ab' });
 
       expect(res.status).toBe(400);
-      expect(parseBody(res).message).toContain('valid password');
+      expect(parseBody(res).message).toMatch(/password/i);
     });
 
     it('updates password when valid', async () => {

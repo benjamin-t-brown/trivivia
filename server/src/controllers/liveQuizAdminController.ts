@@ -37,11 +37,17 @@ export const initLiveQuizAdminControllers = (router: Router) => {
   registerGet(
     router,
     '/api/live-quiz-admin/quiz/:liveQuizId',
-    async function getLiveQuizTemplate(params: { liveQuizId: string }) {
+    async function getLiveQuizTemplate(
+      params: { liveQuizId: string },
+      _,
+      context
+    ) {
       return (
-        await liveQuizService.findLiveQuizById(params.liveQuizId, {
-          includeSubmitted: true,
-        })
+        await liveQuizService.findLiveQuizByIdForAccount(
+          params.liveQuizId,
+          context.userId,
+          { includeSubmitted: true }
+        )
       )?.getResponseJson();
     }
   );
@@ -51,7 +57,8 @@ export const initLiveQuizAdminControllers = (router: Router) => {
     '/api/live-quiz-admin/create/:quizTemplateId',
     async function createNewLiveQuiz(
       params: { quizTemplateId: string },
-      body: { name: string }
+      body: { name: string },
+      context
     ) {
       const name = body.name;
 
@@ -60,7 +67,11 @@ export const initLiveQuizAdminControllers = (router: Router) => {
       }
 
       return (
-        await liveQuizService.createLiveQuiz(params.quizTemplateId, { name })
+        await liveQuizService.createLiveQuiz(
+          params.quizTemplateId,
+          { name },
+          context.userId
+        )
       )?.getResponseJson();
     }
   );
@@ -68,7 +79,16 @@ export const initLiveQuizAdminControllers = (router: Router) => {
   registerDelete(
     router,
     '/api/live-quiz-admin/quiz/:liveQuizId',
-    async function deleteLiveQuiz(params: { liveQuizId: string }) {
+    async function deleteLiveQuiz(
+      params: { liveQuizId: string },
+      _,
+      context
+    ) {
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        params.liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
       return (
         await liveQuizService.deleteLiveQuiz(params.liveQuizId)
       )?.getResponseJson();
@@ -93,6 +113,12 @@ export const initLiveQuizAdminControllers = (router: Router) => {
       },
       context
     ) {
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        params.liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
+
       const name = body.name;
 
       if (name) {
@@ -170,9 +196,11 @@ export const initLiveQuizAdminControllers = (router: Router) => {
       }
 
       const ret = (
-        await liveQuizService.findLiveQuizById(params.liveQuizId, {
-          includeSubmitted: true,
-        })
+        await liveQuizService.findLiveQuizByIdForAccount(
+          params.liveQuizId,
+          context.userId,
+          { includeSubmitted: true }
+        )
       )?.getResponseJson();
       emitStateUpdate(context, ret?.userFriendlyId ?? '');
 
@@ -183,12 +211,25 @@ export const initLiveQuizAdminControllers = (router: Router) => {
   registerDelete(
     router,
     '/api/live-quiz-admin/quiz/:liveQuizId/team/:teamId',
-    async function deleteLiveQuizTeam(params: {
-      liveQuizId: string;
-      teamId: string;
-    }) {
+    async function deleteLiveQuizTeam(
+      params: {
+        liveQuizId: string;
+        teamId: string;
+      },
+      _,
+      context
+    ) {
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        params.liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
       return (
-        await liveQuizService.deleteLiveQuizTeam(params.teamId)
+        await liveQuizService.deleteLiveQuizTeam(
+          params.teamId,
+          params.liveQuizId,
+          context.userId
+        )
       )?.getResponseJson();
     }
   );
@@ -198,8 +239,14 @@ export const initLiveQuizAdminControllers = (router: Router) => {
     '/api/live-quiz-admin/quiz/:liveQuizId/grade',
     async function submitGradesForQuiz(
       params: { liveQuizId: string },
-      body: { gradeState: GradeInputState }
+      body: { gradeState: GradeInputState },
+      context
     ) {
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        params.liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
       return await liveQuizService.submitGrades(
         params.liveQuizId,
         body.gradeState
@@ -219,10 +266,18 @@ export const initLiveQuizAdminControllers = (router: Router) => {
         throw new InvalidInputError('Not a valid upToRoundNum.');
       }
 
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        params.liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
+
       const ret = (
-        await liveQuizService.findLiveQuizById(params.liveQuizId, {
-          includeSubmitted: true,
-        })
+        await liveQuizService.findLiveQuizByIdForAccount(
+          params.liveQuizId,
+          context.userId,
+          { includeSubmitted: true }
+        )
       )?.getResponseJson();
 
       emitStateUpdate(context, ret?.userFriendlyId ?? '');
@@ -239,6 +294,11 @@ export const initLiveQuizAdminControllers = (router: Router) => {
     'get',
     '/api/live-quiz-admin/quiz/:liveQuizId/export',
     async function exportQuizTemplate(params, _, context) {
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        params.liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
       const str = JSON.stringify(
         await liveQuizService.exportLiveQuiz(params.liveQuizId)
       );
@@ -261,7 +321,8 @@ export const initLiveQuizAdminControllers = (router: Router) => {
     '/api/live-quiz-admin/quiz/:liveQuizId/autograde',
     async function autogradeQuiz(
       params: { liveQuizId: string },
-      body: { roundIds: string[]; overwrite?: boolean }
+      body: { roundIds: string[]; overwrite?: boolean },
+      context
     ) {
       const { liveQuizId } = params;
       const { roundIds } = body;
@@ -272,9 +333,19 @@ export const initLiveQuizAdminControllers = (router: Router) => {
         );
       }
 
-      const lq = await liveQuizService.findLiveQuizById(liveQuizId, {
-        includeSubmitted: true,
-      });
+      const owned = await liveQuizService.findLiveQuizByIdForAccount(
+        liveQuizId,
+        context.userId
+      );
+      if (!owned) return undefined;
+
+      const lq = await liveQuizService.findLiveQuizByIdForAccount(
+        liveQuizId,
+        context.userId,
+        {
+          includeSubmitted: true,
+        }
+      );
 
       if (!lq) {
         throw new InvalidInputError(`Quiz with ID ${liveQuizId} not found`);

@@ -50,10 +50,10 @@ describe('liveQuizAdminController API', () => {
   });
 
   describe('GET /api/live-quiz-admin/all', () => {
-    it('returns 403 or redirects when not authenticated', async () => {
+    it('returns 401 when not authenticated', async () => {
       const res = await request(app).get('/api/live-quiz-admin/all');
 
-      expect([302, 403]).toContain(res.status);
+      expect(res.status).toBe(401);
     });
 
     it('returns live quiz list when authenticated', async () => {
